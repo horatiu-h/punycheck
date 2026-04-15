@@ -9,8 +9,10 @@ This repository now includes a local web app that:
 - Enumerates alternate domains across the full current IANA TLD list.
 - Generates homoglyph (lookalike) domain variants by replacing characters with visually similar Unicode characters.
 - Checks whether generated domains appear registered (DNS resolution).
-- Checks whether resolved domains appear online (HTTP/HTTPS reachable).
+- Checks whether resolved domains appear online (PING & HTTP/HTTPS reachable).
 - Highlights medium and high-risk candidates for impersonation risk review.
+- Has the option to export all the results in csv or json format
+- Display the web interface in Dark mode or light mode (top right corner button)
 
 ### Run
 
