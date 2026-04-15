@@ -275,7 +275,9 @@ def analyze_domain(
         for item in homoglyph_unicode_candidates:
             try:
                 value = to_ascii_idna(item)
-                if is_valid_ascii_domain(value):
+                # Some Unicode lookalikes normalize to the original ASCII domain.
+                # Keep homoglyph findings strictly to altered domains.
+                if value != ascii_domain and is_valid_ascii_domain(value):
                     homoglyph_ascii_candidates.append(value)
             except ValueError:
                 continue
