@@ -10,6 +10,9 @@ const glyphCount = document.getElementById('glyph-count');
 const tldBody = document.getElementById('tld-body');
 const glyphBody = document.getElementById('glyph-body');
 
+let currentAbortController = null;
+let isScanning = false;
+
 function setStatus(message) {
   statusEl.textContent = message;
 }
@@ -82,6 +85,17 @@ function renderSummary(result) {
 form.addEventListener('submit', async (event) => {
   event.preventDefault();
 
+  if (isScanning) {
+    if (currentAbortController) {
+      currentAbortController.abort();
+      isScanning = false;
+      button.textContent = 'Analyze';
+      button.disabled = false;
+      setStatus('Scan stopped by user. Partial results shown above.');
+    }
+    return;
+  }
+
   const domain = input.value.trim();
   if (!domain) {
     setStatus('Please enter a domain first.');
@@ -97,17 +111,21 @@ form.addEventListener('submit', async (event) => {
   }
 
   button.disabled = true;
+  isScanning = true;
+  button.textContent = 'Stop';
   const scans = [];
   if (scanTlds) scans.push('TLD permutations');
   if (scanGlyphs) scans.push('homoglyph variants');
   setStatus(`Scanning ${scans.join(' and ')}...`);
 
+  currentAbortController = new AbortController();
   try {
     const response = await fetch('/api/analyze', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json'
       },
+      signal: currentAbortController.signal,
       body: JSON.stringify({ domain, scan_tlds: scanTlds, scan_glyphs: scanGlyphs })
     });
 
@@ -135,11 +153,17 @@ form.addEventListener('submit', async (event) => {
     }
     setStatus('Scan complete. Review high and medium-risk domains first.');
   } catch (err) {
+    if (err.name === 'AbortError') {
+      return;
+    }
     setStatus(err.message || 'Unexpected error.');
     summaryEl.classList.add('hidden');
     tldSection.classList.add('hidden');
     glyphSection.classList.add('hidden');
   } finally {
     button.disabled = false;
+    isScanning = false;
+    button.textContent = 'Analyze';
+    currentAbortController = null;
   }
 });

@@ -33,8 +33,7 @@ This repository now includes a local web app that:
 
 
 What is Punycode?
-Screenshot of a Spanish website elpais.es which uses IDN
-A Spanish website using an internationalized domain name
+
 Punycode is an encoding method that converts Unicode characters into a limited subset of ASCII -- specifically the lowercase letters a-z, digits 0-9, and the hyphen. It exists because the Domain Name System (DNS), the infrastructure that translates domain names to IP addresses, only understands ASCII1. DNS was built in 1983, years before Unicode existed, and its character rules haven't changed since.
 
 That's a problem when half the world doesn't use the Latin alphabet. A user in Beijing, Moscow, or Cairo shouldn't have to memorize Latin-character domains just to navigate the web. Punycode bridges this gap -- it lets anyone register and use a domain name in their own script, while keeping DNS happy behind the scenes. The encoded form always starts with the prefix xn--, which signals to DNS that the label contains encoded Unicode2. So when you see xn--nxasmq6b.com in a server log, that's just Punycode doing its job.
