@@ -155,16 +155,29 @@ def make_homoglyph_variants(domain_unicode: str, limit: int = 250) -> list[str]:
     return sorted(variants)
 
 
-def check_domain_status(domain_ascii: str) -> dict:
+def check_domain_status(
+    domain_ascii: str,
+    check_resolve: bool = True,
+    check_ping: bool = True,
+    check_http: bool = True,
+) -> dict:
+    ping_enabled = check_resolve and check_ping
+    http_enabled = check_resolve and check_http
     result = {
         "domain": domain_ascii,
-        "registered": False,
-        "online": False,
+        "registered": False if check_resolve else None,
+        "resolveChecked": check_resolve,
+        "online": False if ping_enabled else None,
+        "onlineChecked": ping_enabled,
+        "httpChecked": http_enabled,
         "resolvedIps": [],
         "httpStatus": None,
         "reachableUrl": None,
         "error": None,
     }
+
+    if not check_resolve:
+        return result
 
     ips = set()
     try:
@@ -181,7 +194,16 @@ def check_domain_status(domain_ascii: str) -> dict:
         result["registered"] = True
         result["resolvedIps"] = sorted(ips)
 
-    if result["registered"]:
+    if result["registered"] and ping_enabled:
+        for port in (443, 80):
+            try:
+                with socket.create_connection((domain_ascii, port), timeout=2):
+                    result["online"] = True
+                    break
+            except Exception:
+                continue
+
+    if result["registered"] and http_enabled:
         headers = {"User-Agent": "punycheck/1.0"}
         for scheme in ("https", "http"):
             url = f"{scheme}://{domain_ascii}"
@@ -194,12 +216,10 @@ def check_domain_status(domain_ascii: str) -> dict:
                     resp = request.urlopen(req, timeout=4, context=context)
                 else:
                     resp = request.urlopen(req, timeout=4)
-                result["online"] = True
                 result["httpStatus"] = getattr(resp, "status", None)
                 result["reachableUrl"] = url
                 break
             except error.HTTPError as exc:
-                result["online"] = True
                 result["httpStatus"] = exc.code
                 result["reachableUrl"] = url
                 break
@@ -210,7 +230,7 @@ def check_domain_status(domain_ascii: str) -> dict:
 
 
 def score_risk(entry: dict) -> str:
-    if entry.get("registered") and entry.get("online"):
+    if entry.get("registered") and (entry.get("online") is True or entry.get("httpStatus") is not None):
         return "high"
     if entry.get("registered"):
         return "medium"
@@ -228,7 +248,14 @@ def decode_domain(ascii_domain: str) -> str:
     return ".".join(decoded)
 
 
-def analyze_domain(input_domain: str, scan_tlds: bool = True, scan_glyphs: bool = True) -> dict:
+def analyze_domain(
+    input_domain: str,
+    scan_tlds: bool = True,
+    scan_glyphs: bool = True,
+    check_resolve: bool = True,
+    check_ping: bool = True,
+    check_http: bool = True,
+) -> dict:
     normalized = normalize_domain(input_domain)
     ascii_domain = to_ascii_idna(normalized)
     if not is_valid_ascii_domain(ascii_domain):
@@ -258,7 +285,10 @@ def analyze_domain(input_domain: str, scan_tlds: bool = True, scan_glyphs: bool 
 
     statuses = []
     with ThreadPoolExecutor(max_workers=28) as pool:
-        futures = {pool.submit(check_domain_status, domain): domain for domain in combined}
+        futures = {
+            pool.submit(check_domain_status, domain, check_resolve, check_ping, check_http): domain
+            for domain in combined
+        }
         for future in as_completed(futures):
             statuses.append(future.result())
 
@@ -272,6 +302,9 @@ def analyze_domain(input_domain: str, scan_tlds: bool = True, scan_glyphs: bool 
                 "domain": candidate,
                 "registered": False,
                 "online": False,
+                "resolveChecked": True,
+                "onlineChecked": check_resolve and check_ping,
+                "httpChecked": check_resolve and check_http,
                 "resolvedIps": [],
                 "httpStatus": None,
                 "reachableUrl": None,
@@ -279,9 +312,13 @@ def analyze_domain(input_domain: str, scan_tlds: bool = True, scan_glyphs: bool 
             })
             tld_results.append({
                 "domain": candidate,
+                "decoded": decode_domain(candidate),
                 "tld": candidate.split(".")[-1],
                 "registered": state["registered"],
+                "resolveChecked": state["resolveChecked"],
                 "online": state["online"],
+                "onlineChecked": state["onlineChecked"],
+                "httpChecked": state["httpChecked"],
                 "risk": score_risk(state),
                 "resolvedIps": state["resolvedIps"],
                 "httpStatus": state["httpStatus"],
@@ -295,16 +332,22 @@ def analyze_domain(input_domain: str, scan_tlds: bool = True, scan_glyphs: bool 
                 "domain": candidate,
                 "registered": False,
                 "online": False,
+                "resolveChecked": True,
+                "onlineChecked": check_resolve and check_ping,
+                "httpChecked": check_resolve and check_http,
                 "resolvedIps": [],
                 "httpStatus": None,
                 "reachableUrl": None,
                 "error": None,
             })
             homoglyph_results.append({
-                                "decoded": decode_domain(candidate),
+                "decoded": decode_domain(candidate),
                 "domain": candidate,
                 "registered": state["registered"],
+                "resolveChecked": state["resolveChecked"],
                 "online": state["online"],
+                "onlineChecked": state["onlineChecked"],
+                "httpChecked": state["httpChecked"],
                 "risk": score_risk(state),
                 "resolvedIps": state["resolvedIps"],
                 "httpStatus": state["httpStatus"],
@@ -377,7 +420,17 @@ class AppHandler(BaseHTTPRequestHandler):
             domain = payload.get("domain", "")
             scan_tlds = payload.get("scan_tlds", True)
             scan_glyphs = payload.get("scan_glyphs", True)
-            result = analyze_domain(domain, scan_tlds=scan_tlds, scan_glyphs=scan_glyphs)
+            check_resolve = payload.get("check_resolve", True)
+            check_ping = payload.get("check_ping", True)
+            check_http = payload.get("check_http", True)
+            result = analyze_domain(
+                domain,
+                scan_tlds=scan_tlds,
+                scan_glyphs=scan_glyphs,
+                check_resolve=check_resolve,
+                check_ping=check_ping,
+                check_http=check_http,
+            )
             self._send_json(result)
         except ValueError as exc:
             self._send_json({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)

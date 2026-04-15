@@ -38,9 +38,31 @@
             <input type="checkbox" id="scan-glyphs" name="scan_glyphs" checked />
             <span>Scan Homoglyphs</span>
           </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="check-resolve" name="check_resolve" checked />
+            <span>IP Resolve</span>
+          </label>
+        </div>
+        <div class="checkbox-group">
+          <label class="checkbox-label">
+            <input type="checkbox" id="check-ping" name="check_ping" checked />
+            <span>Ping (Online) Check</span>
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="check-http" name="check_http" checked />
+            <span>Webpage (HTTP) Check</span>
+          </label>
         </div>
       </form>
       <div id="status" class="status"></div>
+      <div class="actions-row">
+        <label for="export-format" class="export-label">Export Format</label>
+        <select id="export-format" class="export-select">
+          <option value="json">JSON</option>
+          <option value="csv" selected>CSV</option>
+        </select>
+        <button id="export-btn" type="button" disabled>Export Results</button>
+      </div>
     </section>
 
     <section id="summary" class="panel summary hidden"></section>
@@ -55,15 +77,13 @@
           <thead>
             <tr>
               <th>Domain</th>
+              <th>Decoded</th>
               <th>Registered</th>
-              <th>Online</th>
               <th>Risk</th>
               <th>IP(s)</th>
+              <th>Online</th>
               <th>HTTP</th>
-                          <th>Decoded</th>
             </tr>
-                                      <th>Decoded</th>
-                        <th>Decoded</th>
           </thead>
           <tbody id="tld-body"></tbody>
         </table>
@@ -80,10 +100,11 @@
           <thead>
             <tr>
               <th>Domain</th>
+              <th>Decoded</th>
               <th>Registered</th>
-              <th>Online</th>
               <th>Risk</th>
               <th>IP(s)</th>
+              <th>Online</th>
               <th>HTTP</th>
             </tr>
           </thead>
