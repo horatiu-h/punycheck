@@ -40,6 +40,30 @@ function renderTableRows(rows, target) {
   }).join('');
 }
 
+function renderHomoglyphRows(rows, target) {
+  if (!rows.length) {
+    target.innerHTML = '<tr><td colspan="7">No results found.</td></tr>';
+    return;
+  }
+
+  target.innerHTML = rows.map((item) => {
+    const ips = item.resolvedIps?.length ? item.resolvedIps.join(', ') : '-';
+    const code = item.httpStatus || '-';
+    const decoded = item.decoded || item.domain;
+    return `
+      <tr>
+        <td>${item.domain}</td>
+        <td>${asYesNo(item.registered)}</td>
+        <td>${asYesNo(item.online)}</td>
+        <td><span class="risk risk-${item.risk}">${item.risk}</span></td>
+        <td>${ips}</td>
+        <td>${code}</td>
+        <td>${decoded}</td>
+      </tr>
+    `;
+  }).join('');
+}
+
 function renderSummary(result) {
   const s = result.summary;
   summaryEl.innerHTML = `
@@ -103,7 +127,7 @@ form.addEventListener('submit', async (event) => {
     }
 
     if (data.homoglyphResults) {
-      renderTableRows(data.homoglyphResults, glyphBody);
+      renderHomoglyphRows(data.homoglyphResults, glyphBody);
       glyphCount.textContent = `${data.homoglyphResults.length} checked, ${data.summary.riskyHomoglyphs} risky`;
       glyphSection.classList.remove('hidden');
     } else {

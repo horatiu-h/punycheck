@@ -216,6 +216,17 @@ def score_risk(entry: dict) -> str:
         return "medium"
     return "low"
 
+def decode_domain(ascii_domain: str) -> str:
+    """Decode a Punycode domain to Unicode (IDNA reverse)."""
+    labels = ascii_domain.split(".")
+    decoded = []
+    for label in labels:
+        try:
+            decoded.append(label.encode("ascii").decode("idna"))
+        except Exception:
+            decoded.append(label)
+    return ".".join(decoded)
+
 
 def analyze_domain(input_domain: str, scan_tlds: bool = True, scan_glyphs: bool = True) -> dict:
     normalized = normalize_domain(input_domain)
@@ -290,6 +301,7 @@ def analyze_domain(input_domain: str, scan_tlds: bool = True, scan_glyphs: bool 
                 "error": None,
             })
             homoglyph_results.append({
+                                "decoded": decode_domain(candidate),
                 "domain": candidate,
                 "registered": state["registered"],
                 "online": state["online"],
