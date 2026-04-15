@@ -11,6 +11,23 @@ const tldBody = document.getElementById('tld-body');
 const glyphBody = document.getElementById('glyph-body');
 const exportBtn = document.getElementById('export-btn');
 const exportFormat = document.getElementById('export-format');
+const themeToggle = document.getElementById('theme-toggle');
+
+(function initTheme() {
+  const saved = localStorage.getItem('punycheck-theme');
+  const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+  const theme = saved || (prefersDark ? 'dark' : 'light');
+  document.documentElement.setAttribute('data-theme', theme);
+  themeToggle.textContent = theme === 'dark' ? '☀️ Light' : '🌙 Dark';
+})();
+
+themeToggle.addEventListener('click', () => {
+  const current = document.documentElement.getAttribute('data-theme');
+  const next = current === 'dark' ? 'light' : 'dark';
+  document.documentElement.setAttribute('data-theme', next);
+  localStorage.setItem('punycheck-theme', next);
+  themeToggle.textContent = next === 'dark' ? '☀️ Light' : '🌙 Dark';
+});
 
 let currentAbortController = null;
 let isScanning = false;
