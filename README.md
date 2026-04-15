@@ -1,6 +1,36 @@
 # punycheck
 This is my test project for testing the idea of punycode check on a domain and search for domains that look similar but they are different and can be used for impersonation
 
+## Web App
+
+This repository now includes a local web app that:
+
+- Takes a domain name as input.
+- Enumerates alternate domains across the full current IANA TLD list.
+- Generates homoglyph (lookalike) domain variants by replacing characters with visually similar Unicode characters.
+- Checks whether generated domains appear registered (DNS resolution).
+- Checks whether resolved domains appear online (HTTP/HTTPS reachable).
+- Highlights medium and high-risk candidates for impersonation risk review.
+
+### Run
+
+1. Start the server:
+
+	```bash
+	python3 app.py
+	```
+
+2. Open in browser:
+
+	`http://127.0.0.1:8000`
+
+### Notes
+
+- The app accepts Unicode domains and converts them to IDNA/Punycode internally.
+- TLD coverage is based on IANA list retrieval with a cached fallback set if network retrieval fails.
+- Full TLD scanning can take some time depending on DNS/network conditions.
+- A successful HTTP response code is not required to mark a domain as online; reachable error responses (like 403/404) still indicate a live host.
+
 
 What is Punycode?
 Screenshot of a Spanish website elpais.es which uses IDN

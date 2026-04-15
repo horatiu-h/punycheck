@@ -1,0 +1,383 @@
+#!/usr/bin/env python3
+import json
+import re
+import socket
+import ssl
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib import error, request
+
+HOST = "127.0.0.1"
+PORT = 8000
+ROOT = Path(__file__).resolve().parent
+STATIC_DIR = ROOT / "static"
+
+socket.setdefaulttimeout(2.0)
+
+# Conservative confusables for common phishing lookalikes.
+HOMOGLYPHS = {
+    "a": ["а", "ɑ", "α"],
+    "b": ["Ь", "ƅ"],
+    "c": ["с", "ϲ"],
+    "d": ["ԁ"],
+    "e": ["е", "℮"],
+    "g": ["ɡ", "ց"],
+    "h": ["һ", "հ"],
+    "i": ["і", "ı", "ɩ"],
+    "j": ["ј"],
+    "k": ["κ", "к"],
+    "l": ["ӏ", "ⅼ", "1"],
+    "m": ["ｍ", "ṃ"],
+    "n": ["ո", "п"],
+    "o": ["ο", "о", "ɵ", "0"],
+    "p": ["р", "ρ"],
+    "q": ["զ"],
+    "r": ["г", "ᴦ"],
+    "s": ["ѕ", "ꜱ", "5"],
+    "t": ["τ", "т"],
+    "u": ["υ", "ս"],
+    "v": ["ѵ", "ν"],
+    "w": ["ԝ", "ѡ"],
+    "x": ["х", "χ"],
+    "y": ["у", "γ"],
+    "z": ["ᴢ", "ｚ"],
+}
+
+DEFAULT_TLDS = [
+    "com", "net", "org", "io", "co", "ai", "app", "dev", "xyz", "info", "biz", "me",
+    "us", "uk", "de", "fr", "es", "it", "nl", "ca", "au", "jp", "in", "ch", "se", "no",
+    "fi", "dk", "cz", "at", "pl", "ro", "gr", "pt", "ie", "be", "ru", "tr", "ua", "cn"
+]
+
+_tld_cache = {"items": None, "expires": 0.0}
+_cache_lock = threading.Lock()
+
+
+def now() -> float:
+    return time.time()
+
+
+def normalize_domain(raw: str) -> str:
+    value = (raw or "").strip().lower().strip(".")
+    if not value:
+        raise ValueError("Domain is required.")
+    if " " in value:
+        raise ValueError("Domain cannot contain spaces.")
+    if value.startswith("http://") or value.startswith("https://"):
+        raise ValueError("Enter only a domain name without protocol.")
+    return value
+
+
+def to_ascii_idna(domain: str) -> str:
+    labels = domain.split(".")
+    encoded = []
+    for label in labels:
+        if not label:
+            raise ValueError("Invalid domain label.")
+        try:
+            encoded.append(label.encode("idna").decode("ascii"))
+        except UnicodeError as exc:
+            raise ValueError(f"Invalid IDN label '{label}'.") from exc
+    ascii_domain = ".".join(encoded)
+    if len(ascii_domain) > 253:
+        raise ValueError("Domain is too long.")
+    return ascii_domain
+
+
+def is_valid_ascii_domain(domain: str) -> bool:
+    pattern = re.compile(r"^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])$")
+    return bool(pattern.match(domain))
+
+
+def fetch_tlds() -> list[str]:
+    with _cache_lock:
+        if _tld_cache["items"] and _tld_cache["expires"] > now():
+            return _tld_cache["items"]
+
+    url = "https://data.iana.org/TLD/tlds-alpha-by-domain.txt"
+    parsed: list[str] = []
+    try:
+        with request.urlopen(url, timeout=8) as response:
+            body = response.read().decode("utf-8", errors="ignore")
+            for line in body.splitlines():
+                line = line.strip()
+                if not line or line.startswith("#"):
+                    continue
+                parsed.append(line.lower())
+    except Exception:
+        parsed = DEFAULT_TLDS[:]
+
+    if not parsed:
+        parsed = DEFAULT_TLDS[:]
+
+    parsed = sorted(set(parsed))
+    with _cache_lock:
+        _tld_cache["items"] = parsed
+        _tld_cache["expires"] = now() + 3600
+    return parsed
+
+
+def split_domain(domain_ascii: str) -> tuple[str, str]:
+    parts = domain_ascii.split(".")
+    if len(parts) < 2:
+        raise ValueError("Domain must include a TLD.")
+    return ".".join(parts[:-1]), parts[-1]
+
+
+def make_homoglyph_variants(domain_unicode: str, limit: int = 250) -> list[str]:
+    labels = domain_unicode.split(".")
+    if len(labels) < 2:
+        return []
+
+    core = labels[:-1]
+    tld = labels[-1]
+    variants: set[str] = set()
+
+    for label_index, label in enumerate(core):
+        chars = list(label)
+        for idx, char in enumerate(chars):
+            options = HOMOGLYPHS.get(char.lower(), [])
+            for replacement in options:
+                candidate_chars = chars[:]
+                candidate_chars[idx] = replacement
+                candidate_label = "".join(candidate_chars)
+                candidate_labels = core[:]
+                candidate_labels[label_index] = candidate_label
+                candidate = ".".join(candidate_labels + [tld])
+                variants.add(candidate)
+                if len(variants) >= limit:
+                    return sorted(variants)
+
+    return sorted(variants)
+
+
+def check_domain_status(domain_ascii: str) -> dict:
+    result = {
+        "domain": domain_ascii,
+        "registered": False,
+        "online": False,
+        "resolvedIps": [],
+        "httpStatus": None,
+        "reachableUrl": None,
+        "error": None,
+    }
+
+    ips = set()
+    try:
+        infos = socket.getaddrinfo(domain_ascii, 80, proto=socket.IPPROTO_TCP)
+        for info in infos:
+            ip = info[4][0]
+            ips.add(ip)
+    except socket.gaierror:
+        pass
+    except Exception as exc:
+        result["error"] = str(exc)
+
+    if ips:
+        result["registered"] = True
+        result["resolvedIps"] = sorted(ips)
+
+    if result["registered"]:
+        headers = {"User-Agent": "punycheck/1.0"}
+        for scheme in ("https", "http"):
+            url = f"{scheme}://{domain_ascii}"
+            req = request.Request(url, headers=headers, method="GET")
+            try:
+                if scheme == "https":
+                    context = ssl.create_default_context()
+                    context.check_hostname = False
+                    context.verify_mode = ssl.CERT_NONE
+                    resp = request.urlopen(req, timeout=4, context=context)
+                else:
+                    resp = request.urlopen(req, timeout=4)
+                result["online"] = True
+                result["httpStatus"] = getattr(resp, "status", None)
+                result["reachableUrl"] = url
+                break
+            except error.HTTPError as exc:
+                result["online"] = True
+                result["httpStatus"] = exc.code
+                result["reachableUrl"] = url
+                break
+            except Exception:
+                continue
+
+    return result
+
+
+def score_risk(entry: dict) -> str:
+    if entry.get("registered") and entry.get("online"):
+        return "high"
+    if entry.get("registered"):
+        return "medium"
+    return "low"
+
+
+def analyze_domain(input_domain: str, scan_tlds: bool = True, scan_glyphs: bool = True) -> dict:
+    normalized = normalize_domain(input_domain)
+    ascii_domain = to_ascii_idna(normalized)
+    if not is_valid_ascii_domain(ascii_domain):
+        raise ValueError("Domain format is invalid.")
+
+    base, original_tld = split_domain(ascii_domain)
+    
+    selected_tlds = []
+    if scan_tlds:
+        tlds = fetch_tlds()
+        tld_candidates = [f"{base}.{tld}" for tld in tlds]
+        selected_tlds = tld_candidates
+
+    homoglyph_ascii_candidates = []
+    if scan_glyphs:
+        homoglyph_unicode_candidates = make_homoglyph_variants(normalized)
+        for item in homoglyph_unicode_candidates:
+            try:
+                value = to_ascii_idna(item)
+                if is_valid_ascii_domain(value):
+                    homoglyph_ascii_candidates.append(value)
+            except ValueError:
+                continue
+
+    combined = selected_tlds + homoglyph_ascii_candidates
+    combined = list(dict.fromkeys(combined))
+
+    statuses = []
+    with ThreadPoolExecutor(max_workers=28) as pool:
+        futures = {pool.submit(check_domain_status, domain): domain for domain in combined}
+        for future in as_completed(futures):
+            statuses.append(future.result())
+
+    status_map = {item["domain"]: item for item in statuses}
+
+    tld_results = None
+    if scan_tlds:
+        tld_results = []
+        for candidate in selected_tlds:
+            state = status_map.get(candidate, {
+                "domain": candidate,
+                "registered": False,
+                "online": False,
+                "resolvedIps": [],
+                "httpStatus": None,
+                "reachableUrl": None,
+                "error": None,
+            })
+            tld_results.append({
+                "domain": candidate,
+                "tld": candidate.split(".")[-1],
+                "registered": state["registered"],
+                "online": state["online"],
+                "risk": score_risk(state),
+                "resolvedIps": state["resolvedIps"],
+                "httpStatus": state["httpStatus"],
+            })
+
+    homoglyph_results = None
+    if scan_glyphs:
+        homoglyph_results = []
+        for candidate in homoglyph_ascii_candidates:
+            state = status_map.get(candidate, {
+                "domain": candidate,
+                "registered": False,
+                "online": False,
+                "resolvedIps": [],
+                "httpStatus": None,
+                "reachableUrl": None,
+                "error": None,
+            })
+            homoglyph_results.append({
+                "domain": candidate,
+                "registered": state["registered"],
+                "online": state["online"],
+                "risk": score_risk(state),
+                "resolvedIps": state["resolvedIps"],
+                "httpStatus": state["httpStatus"],
+            })
+
+    risky_tlds = [x for x in tld_results if x["risk"] in ("high", "medium")] if tld_results else []
+    risky_homoglyphs = [x for x in homoglyph_results if x["risk"] in ("high", "medium")] if homoglyph_results else []
+
+    all_results = (tld_results or []) + (homoglyph_results or [])
+    tld_universe_count = len(fetch_tlds()) if scan_tlds else 0
+
+    return {
+        "input": normalized,
+        "ascii": ascii_domain,
+        "originalTld": original_tld,
+        "tldUniverseCount": tld_universe_count,
+        "checkedTldCount": len(selected_tlds) if scan_tlds else 0,
+        "checkedHomoglyphCount": len(homoglyph_results) if scan_glyphs else 0,
+        "summary": {
+            "riskyTlds": len(risky_tlds),
+            "riskyHomoglyphs": len(risky_homoglyphs),
+            "highRisk": len([x for x in all_results if x["risk"] == "high"]),
+            "mediumRisk": len([x for x in all_results if x["risk"] == "medium"]),
+        },
+        "tldResults": sorted(tld_results, key=lambda x: (x["risk"] != "high", x["risk"] != "medium", x["domain"])) if tld_results else None,
+        "homoglyphResults": sorted(homoglyph_results, key=lambda x: (x["risk"] != "high", x["risk"] != "medium", x["domain"])) if homoglyph_results else None,
+    }
+
+
+class AppHandler(BaseHTTPRequestHandler):
+    def _send_json(self, payload: dict, status: int = HTTPStatus.OK) -> None:
+        data = json.dumps(payload).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _send_file(self, path: Path, content_type: str) -> None:
+        body = path.read_bytes()
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        if self.path in ("/", "/index.html"):
+            self._send_file(STATIC_DIR / "index.html", "text/html; charset=utf-8")
+            return
+        if self.path == "/static/app.js":
+            self._send_file(STATIC_DIR / "app.js", "application/javascript; charset=utf-8")
+            return
+        if self.path == "/static/style.css":
+            self._send_file(STATIC_DIR / "style.css", "text/css; charset=utf-8")
+            return
+        self.send_error(HTTPStatus.NOT_FOUND, "Not found")
+
+    def do_POST(self):
+        if self.path != "/api/analyze":
+            self.send_error(HTTPStatus.NOT_FOUND, "Not found")
+            return
+
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            raw = self.rfile.read(length).decode("utf-8")
+            payload = json.loads(raw)
+            domain = payload.get("domain", "")
+            scan_tlds = payload.get("scan_tlds", True)
+            scan_glyphs = payload.get("scan_glyphs", True)
+            result = analyze_domain(domain, scan_tlds=scan_tlds, scan_glyphs=scan_glyphs)
+            self._send_json(result)
+        except ValueError as exc:
+            self._send_json({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
+        except Exception as exc:
+            self._send_json({"error": f"Unexpected error: {exc}"}, status=HTTPStatus.INTERNAL_SERVER_ERROR)
+
+
+def main() -> None:
+    server = ThreadingHTTPServer((HOST, PORT), AppHandler)
+    print(f"punycheck running at http://{HOST}:{PORT}")
+    server.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

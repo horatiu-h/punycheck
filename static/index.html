@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Punycheck - Domain Impersonation Scanner</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <div class="noise"></div>
+  <main class="shell">
+    <header class="hero">
+      <p class="eyebrow">IDN + TLD Risk Recon</p>
+      <h1>Punycheck</h1>
+      <p class="intro">
+        Enter a domain to scan for lookalike domains across alternate TLDs and homoglyph substitutions.
+        Results show likely registration and live web presence.
+      </p>
+    </header>
+
+    <section class="panel form-panel">
+      <form id="scan-form">
+        <label for="domain-input">Target Domain</label>
+        <div class="field-row">
+          <input id="domain-input" name="domain" type="text" placeholder="example.com" autocomplete="off" required />
+          <button id="scan-btn" type="submit">Analyze</button>
+        </div>
+        <p class="hint">Use plain domain only. Example: microsoft.com or paypal.com</p>
+        <div class="checkbox-group">
+          <label class="checkbox-label">
+            <input type="checkbox" id="scan-tlds" name="scan_tlds" checked />
+            <span>Scan Alternate TLDs</span>
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="scan-glyphs" name="scan_glyphs" checked />
+            <span>Scan Homoglyphs</span>
+          </label>
+        </div>
+      </form>
+      <div id="status" class="status"></div>
+    </section>
+
+    <section id="summary" class="panel summary hidden"></section>
+
+    <section class="panel results hidden" id="tld-section">
+      <div class="section-header">
+        <h2>Alternate TLD Findings</h2>
+        <span id="tld-count" class="pill"></span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Domain</th>
+              <th>Registered</th>
+              <th>Online</th>
+              <th>Risk</th>
+              <th>IP(s)</th>
+              <th>HTTP</th>
+            </tr>
+          </thead>
+          <tbody id="tld-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel results hidden" id="glyph-section">
+      <div class="section-header">
+        <h2>Homoglyph Findings</h2>
+        <span id="glyph-count" class="pill"></span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Domain</th>
+              <th>Registered</th>
+              <th>Online</th>
+              <th>Risk</th>
+              <th>IP(s)</th>
+              <th>HTTP</th>
+            </tr>
+          </thead>
+          <tbody id="glyph-body"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
