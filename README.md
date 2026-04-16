@@ -1,5 +1,5 @@
 # punycheck
-This is my test project for testing the idea of punycode check on a domain and search for domains that look similar but they are different and can be used for impersonation
+This is my test project for testing the idea of punycode check on a given domain and search for domains that look similar but they are different and can be used for impersonation
 
 ## Web App
 
@@ -32,6 +32,57 @@ This repository now includes a local web app that:
 - TLD coverage is based on IANA list retrieval with a cached fallback set if network retrieval fails.
 - Full TLD scanning can take some time depending on DNS/network conditions.
 - A successful HTTP response code is not required to mark a domain as online; reachable error responses (like 403/404) still indicate a live host.
+
+
+### To do / improvements ideas
+
+- implement some Threat hunting for the search results
+- use a database to store results and be able to compare
+- detach the scan or put it in background and feed the results to database
+- check the language set for the given domain to reduce results to only allowed glyphs
+- implement other glyphs less known
+
+Char	Homoglyphs
+a	A a À Á Â Ã Ä Å à á â ã ä å ɑ Α α а Ꭺ Ａ ａ ä Ä Ӓ
+b	B b ß ʙ Β β В Ь Ᏼ ᛒ Ｂ ｂ ß ß 
+c	C c ϲ Ϲ С с Ꮯ Ⅽ ⅽ 𐐠𺀠Ｃ ｃ
+d	D d Ď ď Đ đ ԁ ժ Ꭰ ḍ Ⅾ ⅾ Ｄ ｄ
+e	E e È É Ê Ë é ê ë Ē ē Ĕ ĕ Ė ė Ę Ě ě Ε Е е Ꭼ Ｅ ｅ
+f	F f Ϝ Ｆ ｆ
+g	G g ɡ ɢ Ԍ ն Ꮐ Ｇ ｇ
+h	H h ʜ Η Н һ Ꮋ Ｈ ｈ
+i	I i l ɩ Ι І і ا Ꭵ ᛁ Ⅰ ⅰ 𐐠𰰠Ｉ ｉ
+j	J j ϳ Ј ј յ Ꭻ Ｊ ｊ
+k	K k Κ κ К Ꮶ ᛕ K Ｋ ｋ
+l	L l ʟ ι ا Ꮮ Ⅼ ⅼ Ｌ ｌ
+m	M m Μ Ϻ М Ꮇ ᛖ Ⅿ ⅿ Ｍ ｍ
+n	N n ɴ Ν Ｎ ｎ
+0	0 O o Ο ο О о Օ 𐐠𱠠Ｏ ｏ ӧ ö Ö Ӧ
+p	P p Ρ ρ Р р Ꮲ Ｐ ｐ
+q	Q q Ⴍ Ⴓ Ｑ ｑ
+r	R r ʀ Ի Ꮢ ᚱ Ｒ ｒ
+s	S s Ѕ ѕ Տ Ⴝ Ꮪ 𐐠𵠠Ｓ ｓ
+t	T t Τ τ Т Ꭲ Ｔ ｔ
+u	U u μ υ Ա Ս ⋃ Ｕ ｕ
+v	V v ν Ѵ ѵ Ꮩ Ⅴ ⅴ Ｖ ｖ
+w	W w ѡ Ꮃ Ｗ ｗ
+x	X x Χ χ Х х Ⅹ ⅹ Ｘ ｘ
+y	Y y ʏ Υ γ у Ү Ｙ ｙ
+z	Z z Ζ Ꮓ Ｚ ｚ
+-	- ‐ 𐀠񴐠－
+.	. ٠ ۔ ܁ ܂ ․ ‧ 。 ． ｡
+/	/ ̸ ⁄ ∕ ╱ ⫻ ⫽ ／ ﾉ
+0	0 O o Ο ο О о Օ 𐐠𱠠Ｏ ｏ
+1	1 I ا １
+2	2 ２
+3	3 ３
+4	4 ４
+5	5 ５
+6	6 ６
+7	7 𐐠𱰠７
+8	8 Ց ８
+9	9 ９
+
 
 
 What is Punycode?
