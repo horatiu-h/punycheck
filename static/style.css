@@ -336,6 +336,11 @@ th {
   color: var(--low);
 }
 
+.registered-baby {
+  color: var(--high);
+  font-weight: 700;
+}
+
 .hidden {
   display: none;
 }

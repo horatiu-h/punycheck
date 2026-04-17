@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 import json
 import re
+import shutil
 import socket
 import ssl
+import subprocess
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -47,14 +49,23 @@ HOMOGLYPHS = {
     "z": ["ᴢ", "ｚ"],
 }
 
-DEFAULT_TLDS = [
+MAIN_TLDS = [
     "com", "net", "org", "io", "co", "ai", "app", "dev", "xyz", "info", "biz", "me",
     "us", "uk", "de", "fr", "es", "it", "nl", "ca", "au", "jp", "in", "ch", "se", "no",
     "fi", "dk", "cz", "at", "pl", "ro", "gr", "pt", "ie", "be", "ru", "tr", "ua", "cn"
 ]
 
+DEFAULT_TLDS = MAIN_TLDS[:]
+
 _tld_cache = {"items": None, "expires": 0.0}
+_rdap_cache: dict[str, tuple[str | None, float]] = {}
 _cache_lock = threading.Lock()
+
+WHOIS_DATE_PATTERNS = [
+    re.compile(r"^\s*(?:creation date|created on|created|created date)\s*[:=]\s*(.+)$", re.IGNORECASE),
+    re.compile(r"^\s*(?:domain registration date|registration date|registration time|registered on|registered)\s*[:=]\s*(.+)$", re.IGNORECASE),
+    re.compile(r"^\s*(?:domain create date|domain_created|registered date)\s*[:=]\s*(.+)$", re.IGNORECASE),
+]
 
 
 def now() -> float:
@@ -128,6 +139,91 @@ def split_domain(domain_ascii: str) -> tuple[str, str]:
     return ".".join(parts[:-1]), parts[-1]
 
 
+def _extract_registration_date(rdap_payload: dict) -> str | None:
+    events = rdap_payload.get("events", [])
+    if isinstance(events, list):
+        for event in events:
+            if not isinstance(event, dict):
+                continue
+            action = str(event.get("eventAction", "")).lower()
+            if action in ("registration", "registered", "creation", "created"):
+                value = event.get("eventDate")
+                if isinstance(value, str) and value:
+                    return value
+
+    for key in ("registrationDate", "creationDate", "created"):
+        value = rdap_payload.get(key)
+        if isinstance(value, str) and value:
+            return value
+
+    return None
+
+
+def _extract_whois_registration_date(whois_text: str) -> str | None:
+    for raw_line in whois_text.splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        for pattern in WHOIS_DATE_PATTERNS:
+            match = pattern.match(line)
+            if match:
+                value = match.group(1).strip()
+                if value:
+                    return value
+    return None
+
+
+def _fetch_registration_date_whois(domain_ascii: str) -> str | None:
+    if not shutil.which("whois"):
+        return None
+
+    try:
+        proc = subprocess.run(
+            ["whois", domain_ascii],
+            capture_output=True,
+            text=True,
+            timeout=8,
+            check=False,
+        )
+    except Exception:
+        return None
+
+    output = (proc.stdout or "") + "\n" + (proc.stderr or "")
+    if not output.strip():
+        return None
+
+    return _extract_whois_registration_date(output)
+
+
+def fetch_registration_date(domain_ascii: str) -> str | None:
+    with _cache_lock:
+        cached = _rdap_cache.get(domain_ascii)
+        if cached and cached[1] > now():
+            return cached[0]
+
+    date_value = None
+    headers = {
+        "User-Agent": "punycheck/1.0",
+        "Accept": "application/rdap+json, application/json",
+    }
+    req = request.Request(f"https://rdap.org/domain/{domain_ascii}", headers=headers, method="GET")
+    try:
+        with request.urlopen(req, timeout=5) as response:
+            raw = response.read().decode("utf-8", errors="ignore")
+            payload = json.loads(raw)
+            if isinstance(payload, dict):
+                date_value = _extract_registration_date(payload)
+    except Exception:
+        date_value = None
+
+    if not date_value:
+        date_value = _fetch_registration_date_whois(domain_ascii)
+
+    with _cache_lock:
+        _rdap_cache[domain_ascii] = (date_value, now() + 21600)
+    return date_value
+
+
 def make_homoglyph_variants(domain_unicode: str, limit: int = 250) -> list[str]:
     labels = domain_unicode.split(".")
     if len(labels) < 2:
@@ -160,6 +256,7 @@ def check_domain_status(
     check_resolve: bool = True,
     check_ping: bool = True,
     check_http: bool = True,
+    check_registered_on: bool = True,
 ) -> dict:
     ping_enabled = check_resolve and check_ping
     http_enabled = check_resolve and check_http
@@ -170,6 +267,8 @@ def check_domain_status(
         "online": False if ping_enabled else None,
         "onlineChecked": ping_enabled,
         "httpChecked": http_enabled,
+        "registrationLookupChecked": check_resolve and check_registered_on,
+        "registrationDate": None,
         "resolvedIps": [],
         "httpStatus": None,
         "reachableUrl": None,
@@ -193,6 +292,8 @@ def check_domain_status(
     if ips:
         result["registered"] = True
         result["resolvedIps"] = sorted(ips)
+        if check_registered_on:
+            result["registrationDate"] = fetch_registration_date(domain_ascii)
 
     if result["registered"] and ping_enabled:
         for port in (443, 80):
@@ -255,6 +356,9 @@ def analyze_domain(
     check_resolve: bool = True,
     check_ping: bool = True,
     check_http: bool = True,
+    check_registered_on: bool = True,
+    include_main_tlds: bool = True,
+    include_all_tlds: bool = False,
 ) -> dict:
     normalized = normalize_domain(input_domain)
     ascii_domain = to_ascii_idna(normalized)
@@ -263,11 +367,22 @@ def analyze_domain(
 
     base, original_tld = split_domain(ascii_domain)
     
+    all_tlds = fetch_tlds()
+    main_tlds = sorted(set(MAIN_TLDS))
+
     selected_tlds = []
     if scan_tlds:
-        tlds = fetch_tlds()
-        tld_candidates = [f"{base}.{tld}" for tld in tlds]
-        selected_tlds = tld_candidates
+        if not include_main_tlds and not include_all_tlds:
+            raise ValueError("Select at least one TLD scope: Main TLDs or All TLDs.")
+
+        chosen_tlds = []
+        if include_main_tlds:
+            chosen_tlds.extend(main_tlds)
+        if include_all_tlds:
+            chosen_tlds.extend(all_tlds)
+
+        chosen_tlds = list(dict.fromkeys(chosen_tlds))
+        selected_tlds = [f"{base}.{tld}" for tld in chosen_tlds]
 
     homoglyph_ascii_candidates = []
     if scan_glyphs:
@@ -288,7 +403,7 @@ def analyze_domain(
     statuses = []
     with ThreadPoolExecutor(max_workers=28) as pool:
         futures = {
-            pool.submit(check_domain_status, domain, check_resolve, check_ping, check_http): domain
+            pool.submit(check_domain_status, domain, check_resolve, check_ping, check_http, check_registered_on): domain
             for domain in combined
         }
         for future in as_completed(futures):
@@ -307,6 +422,8 @@ def analyze_domain(
                 "resolveChecked": True,
                 "onlineChecked": check_resolve and check_ping,
                 "httpChecked": check_resolve and check_http,
+                "registrationLookupChecked": check_resolve and check_registered_on,
+                "registrationDate": None,
                 "resolvedIps": [],
                 "httpStatus": None,
                 "reachableUrl": None,
@@ -317,6 +434,8 @@ def analyze_domain(
                 "decoded": decode_domain(candidate),
                 "tld": candidate.split(".")[-1],
                 "registered": state["registered"],
+                "registrationLookupChecked": state.get("registrationLookupChecked"),
+                "registrationDate": state.get("registrationDate"),
                 "resolveChecked": state["resolveChecked"],
                 "online": state["online"],
                 "onlineChecked": state["onlineChecked"],
@@ -337,6 +456,8 @@ def analyze_domain(
                 "resolveChecked": True,
                 "onlineChecked": check_resolve and check_ping,
                 "httpChecked": check_resolve and check_http,
+                "registrationLookupChecked": check_resolve and check_registered_on,
+                "registrationDate": None,
                 "resolvedIps": [],
                 "httpStatus": None,
                 "reachableUrl": None,
@@ -346,6 +467,8 @@ def analyze_domain(
                 "decoded": decode_domain(candidate),
                 "domain": candidate,
                 "registered": state["registered"],
+                "registrationLookupChecked": state.get("registrationLookupChecked"),
+                "registrationDate": state.get("registrationDate"),
                 "resolveChecked": state["resolveChecked"],
                 "online": state["online"],
                 "onlineChecked": state["onlineChecked"],
@@ -359,14 +482,20 @@ def analyze_domain(
     risky_homoglyphs = [x for x in homoglyph_results if x["risk"] in ("high", "medium")] if homoglyph_results else []
 
     all_results = (tld_results or []) + (homoglyph_results or [])
-    tld_universe_count = len(fetch_tlds()) if scan_tlds else 0
+    main_tld_universe_count = len(main_tlds)
+    all_tld_universe_count = len(all_tlds)
 
     return {
         "input": normalized,
         "ascii": ascii_domain,
         "originalTld": original_tld,
-        "tldUniverseCount": tld_universe_count,
+        "mainTldUniverseCount": main_tld_universe_count,
+        "allTldUniverseCount": all_tld_universe_count,
         "checkedTldCount": len(selected_tlds) if scan_tlds else 0,
+        "tldScope": {
+            "main": include_main_tlds,
+            "all": include_all_tlds,
+        },
         "checkedHomoglyphCount": len(homoglyph_results) if scan_glyphs else 0,
         "summary": {
             "riskyTlds": len(risky_tlds),
@@ -425,6 +554,9 @@ class AppHandler(BaseHTTPRequestHandler):
             check_resolve = payload.get("check_resolve", True)
             check_ping = payload.get("check_ping", True)
             check_http = payload.get("check_http", True)
+            check_registered_on = payload.get("check_registered_on", True)
+            include_main_tlds = payload.get("include_main_tlds", True)
+            include_all_tlds = payload.get("include_all_tlds", False)
             result = analyze_domain(
                 domain,
                 scan_tlds=scan_tlds,
@@ -432,6 +564,9 @@ class AppHandler(BaseHTTPRequestHandler):
                 check_resolve=check_resolve,
                 check_ping=check_ping,
                 check_http=check_http,
+                check_registered_on=check_registered_on,
+                include_main_tlds=include_main_tlds,
+                include_all_tlds=include_all_tlds,
             )
             self._send_json(result)
         except ValueError as exc:

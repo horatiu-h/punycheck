@@ -36,6 +36,14 @@
             <span>Scan Alternate TLDs</span>
           </label>
           <label class="checkbox-label">
+            <input type="checkbox" id="include-main-tlds" name="include_main_tlds" checked />
+            <span>Main TLDs</span>
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="include-all-tlds" name="include_all_tlds" />
+            <span>All TLDs</span>
+          </label>
+          <label class="checkbox-label">
             <input type="checkbox" id="scan-glyphs" name="scan_glyphs" checked />
             <span>Scan Homoglyphs</span>
           </label>
@@ -52,6 +60,10 @@
           <label class="checkbox-label">
             <input type="checkbox" id="check-http" name="check_http" checked />
             <span>Webpage (HTTP) Check</span>
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="check-registered-on" name="check_registered_on" checked />
+            <span>Registration Date (RDAP) Lookup</span>
           </label>
         </div>
       </form>
@@ -79,7 +91,7 @@
             <tr>
               <th>Domain</th>
               <th>Decoded</th>
-              <th>Registered</th>
+              <th>Registered On</th>
               <th>Risk</th>
               <th>IP(s)</th>
               <th>Online</th>
@@ -102,7 +114,7 @@
             <tr>
               <th>Domain</th>
               <th>Decoded</th>
-              <th>Registered</th>
+              <th>Registered On</th>
               <th>Risk</th>
               <th>IP(s)</th>
               <th>Online</th>

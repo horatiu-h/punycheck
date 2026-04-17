@@ -44,6 +44,50 @@ function asYesNo(value) {
   return value ? 'Yes' : 'No';
 }
 
+function formatRegistration(item) {
+  if (item.resolveChecked === false) {
+    return 'Skipped';
+  }
+  if (item.registrationLookupChecked === false) {
+    return item.registered ? 'Yes (lookup off)' : 'No';
+  }
+  if (!item.registered) {
+    return 'No';
+  }
+  if (item.registrationDate) {
+    const parsed = new Date(item.registrationDate);
+    if (!Number.isNaN(parsed.getTime())) {
+      return parsed.toISOString().slice(0, 10);
+    }
+    return item.registrationDate;
+  }
+  return 'Yes (date unavailable)';
+}
+
+function getParsedRegistrationDate(item) {
+  if (!item || !item.registered || !item.registrationDate) {
+    return null;
+  }
+  const parsed = new Date(item.registrationDate);
+  if (Number.isNaN(parsed.getTime())) {
+    return null;
+  }
+  return parsed;
+}
+
+function isBabyDomain(item) {
+  const registeredOn = getParsedRegistrationDate(item);
+  if (!registeredOn) {
+    return false;
+  }
+  const ageMs = Date.now() - registeredOn.getTime();
+  if (ageMs < 0) {
+    return false;
+  }
+  const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
+  return ageMs < thirtyDaysMs;
+}
+
 function sanitizeFilenamePart(value) {
   return (value || 'results').replace(/[^a-z0-9.-]+/gi, '_').replace(/^_+|_+$/g, '');
 }
@@ -84,7 +128,7 @@ function buildResultsCsv(result) {
       'tld',
       item.domain,
       item.decoded || item.domain,
-      asYesNo(item.registered),
+      formatRegistration(item),
       asYesNo(item.online),
       item.risk,
       item.resolveChecked === false ? 'Skipped' : (item.resolvedIps || []).join(';'),
@@ -98,7 +142,7 @@ function buildResultsCsv(result) {
       'homoglyph',
       item.domain,
       item.decoded || item.domain,
-      asYesNo(item.registered),
+      formatRegistration(item),
       asYesNo(item.online),
       item.risk,
       item.resolveChecked === false ? 'Skipped' : (item.resolvedIps || []).join(';'),
@@ -143,11 +187,12 @@ function renderTableRows(rows, target) {
     const ips = item.resolveChecked === false ? 'Skipped' : (item.resolvedIps?.length ? item.resolvedIps.join(', ') : '-');
     const code = item.httpChecked === false ? 'Skipped' : (item.httpStatus || '-');
     const decoded = item.decoded || item.domain;
+    const registeredClass = isBabyDomain(item) ? 'registered-baby' : '';
     return `
       <tr>
         <td>${item.domain}</td>
         <td>${decoded}</td>
-        <td>${asYesNo(item.registered)}</td>
+        <td><span class="${registeredClass}">${formatRegistration(item)}</span></td>
         <td><span class="risk risk-${item.risk}">${item.risk}</span></td>
         <td>${ips}</td>
         <td>${asYesNo(item.online)}</td>
@@ -167,11 +212,12 @@ function renderHomoglyphRows(rows, target) {
     const ips = item.resolveChecked === false ? 'Skipped' : (item.resolvedIps?.length ? item.resolvedIps.join(', ') : '-');
     const code = item.httpChecked === false ? 'Skipped' : (item.httpStatus || '-');
     const decoded = item.decoded || item.domain;
+    const registeredClass = isBabyDomain(item) ? 'registered-baby' : '';
     return `
       <tr>
         <td>${item.domain}</td>
         <td>${decoded}</td>
-        <td>${asYesNo(item.registered)}</td>
+        <td><span class="${registeredClass}">${formatRegistration(item)}</span></td>
         <td><span class="risk risk-${item.risk}">${item.risk}</span></td>
         <td>${ips}</td>
         <td>${asYesNo(item.online)}</td>
@@ -183,10 +229,17 @@ function renderHomoglyphRows(rows, target) {
 
 function renderSummary(result) {
   const s = result.summary;
+  const tldScope = result.tldScope || { main: false, all: false };
+  const activeScope = [];
+  if (tldScope.main) activeScope.push('Main');
+  if (tldScope.all) activeScope.push('All');
+  const scopeText = activeScope.length ? activeScope.join(' + ') : 'Disabled';
   summaryEl.innerHTML = `
     <div class="summary-grid">
       <div class="card"><h3>Input (IDNA)</h3><p>${result.ascii}</p></div>
-      <div class="card"><h3>Total TLDs Known</h3><p>${result.tldUniverseCount}</p></div>
+      <div class="card"><h3>Main TLDs</h3><p>${result.mainTldUniverseCount ?? '-'}</p></div>
+      <div class="card"><h3>All TLDs</h3><p>${result.allTldUniverseCount ?? '-'}</p></div>
+      <div class="card"><h3>TLD Scope</h3><p>${scopeText}</p></div>
       <div class="card"><h3>TLDs Checked</h3><p>${result.checkedTldCount}</p></div>
       <div class="card"><h3>Homoglyphs Checked</h3><p>${result.checkedHomoglyphCount}</p></div>
       <div class="card"><h3>High Risk</h3><p>${s.highRisk}</p></div>
@@ -217,13 +270,21 @@ form.addEventListener('submit', async (event) => {
   }
 
   const scanTlds = document.getElementById('scan-tlds').checked;
+  const includeMainTlds = document.getElementById('include-main-tlds').checked;
+  const includeAllTlds = document.getElementById('include-all-tlds').checked;
   const scanGlyphs = document.getElementById('scan-glyphs').checked;
   const checkResolve = document.getElementById('check-resolve').checked;
   const checkPing = document.getElementById('check-ping').checked;
   const checkHttp = document.getElementById('check-http').checked;
+  const checkRegisteredOn = document.getElementById('check-registered-on').checked;
 
   if (!scanTlds && !scanGlyphs) {
     setStatus('Please select at least one scan type (TLDs or Homoglyphs).');
+    return;
+  }
+
+  if (scanTlds && !includeMainTlds && !includeAllTlds) {
+    setStatus('Please select at least one TLD scope: Main TLDs or All TLDs.');
     return;
   }
 
@@ -231,7 +292,12 @@ form.addEventListener('submit', async (event) => {
   isScanning = true;
   button.textContent = 'Stop';
   const scans = [];
-  if (scanTlds) scans.push('TLD permutations');
+  if (scanTlds) {
+    const scopes = [];
+    if (includeMainTlds) scopes.push('main');
+    if (includeAllTlds) scopes.push('all');
+    scans.push(`TLD permutations (${scopes.join(' + ')})`);
+  }
   if (scanGlyphs) scans.push('homoglyph variants');
   setStatus(`Scanning ${scans.join(' and ')}...`);
 
@@ -246,10 +312,13 @@ form.addEventListener('submit', async (event) => {
       body: JSON.stringify({
         domain,
         scan_tlds: scanTlds,
+        include_main_tlds: includeMainTlds,
+        include_all_tlds: includeAllTlds,
         scan_glyphs: scanGlyphs,
         check_resolve: checkResolve,
         check_ping: checkPing,
-        check_http: checkHttp
+        check_http: checkHttp,
+        check_registered_on: checkRegisteredOn
       })
     });
 
