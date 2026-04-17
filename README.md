@@ -1,3 +1,34 @@
+## What This App Does And How It Works
+
+Punycheck is a local phishing-risk reconnaissance tool for domain impersonation.
+You provide a target domain, and the app generates lookalike candidates, checks if they appear registered and online, and ranks findings by risk.
+
+### End-To-End Flow
+
+1. You open the local web interface and enter a domain.
+2. The frontend sends a POST request to `/api/analyze` with scan options.
+3. The backend normalizes and validates the input domain.
+4. The backend converts Unicode input to IDNA/Punycode ASCII form.
+5. The scanner generates candidate domains from:
+	- Alternate TLD permutations (using the IANA TLD list with cache/fallback).
+	- Homoglyph substitutions (Unicode lookalikes).
+6. Each candidate is checked (in parallel) for:
+	- DNS resolution (registered signal).
+	- TCP reachability on 443/80 (online signal).
+	- HTTP/HTTPS response availability and status code.
+7. Each result is scored:
+	- High risk: resolves and appears online or returns HTTP status.
+	- Medium risk: resolves but no clear live service signal.
+	- Low risk: does not resolve.
+8. The UI shows summary counters and detailed result tables for TLD and homoglyph scans.
+9. Results can be exported as CSV or JSON.
+
+### Important Notes
+
+- This is a heuristic scanner for triage, not a definitive attribution system.
+- "Registered" means DNS-resolvable in this implementation.
+- HTTP error codes like 403/404 can still indicate a live host.
+
 # punycheck
 This is my test project for testing the idea of punycode check on a given domain and search for domains that look similar but they are different and can be used for impersonation
 
