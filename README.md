@@ -92,44 +92,43 @@ This repository now includes a local web app that:
 - implement other glyphs less known
 
 Char	Homoglyphs
-a	A a À Á Â Ã Ä Å à á â ã ä å ɑ Α α а Ꭺ Ａ ａ ä Ä Ӓ
-b	B b ß ʙ Β β В Ь Ᏼ ᛒ Ｂ ｂ ß ß 
-c	C c ϲ Ϲ С с Ꮯ Ⅽ ⅽ 𐐠𺀠Ｃ ｃ
-d	D d Ď ď Đ đ ԁ ժ Ꭰ ḍ Ⅾ ⅾ Ｄ ｄ
-e	E e È É Ê Ë é ê ë Ē ē Ĕ ĕ Ė ė Ę Ě ě Ε Е е Ꭼ Ｅ ｅ
-f	F f Ϝ Ｆ ｆ
-g	G g ɡ ɢ Ԍ ն Ꮐ Ｇ ｇ
-h	H h ʜ Η Н һ Ꮋ Ｈ ｈ
-i	I i l ɩ Ι І і ا Ꭵ ᛁ Ⅰ ⅰ 𐐠𰰠Ｉ ｉ
+a	a à á â ã ä å ɑ α а ａ ä
+b	b  Ь ｂ 
+c	c ϲ с Ꮯ ⅽ ｃ
+d	d ď đ ԁ ժ ḍ ⅾ ｄ
+e	e é ê ë ē ĕ ė ě е ｅ
+f	f ｆ
+g	g ɡ ｇ
+h	h һ ｈ
+i	i l ɩ і ا Ꭵ ᛁ Ⅰ ⅰ ｉ
 j	J j ϳ Ј ј յ Ꭻ Ｊ ｊ
 k	K k Κ κ К Ꮶ ᛕ K Ｋ ｋ
-l	L l ʟ ι ا Ꮮ Ⅼ ⅼ Ｌ ｌ
-m	M m Μ Ϻ М Ꮇ ᛖ Ⅿ ⅿ Ｍ ｍ
-n	N n ɴ Ν Ｎ ｎ
-0	0 O o Ο ο О о Օ 𐐠𱠠Ｏ ｏ ӧ ö Ö Ӧ
+l	l ι ا ⅼ ｌ
+m	m ⅿ ｍ
+n	n ɴ ｎ
+o	0 O o Ο ο О о Օ Ｏ ｏ ӧ ö Ö Ӧ
 p	P p Ρ ρ Р р Ꮲ Ｐ ｐ
-q	Q q Ⴍ Ⴓ Ｑ ｑ
-r	R r ʀ Ի Ꮢ ᚱ Ｒ ｒ
-s	S s Ѕ ѕ Տ Ⴝ Ꮪ 𐐠𵠠Ｓ ｓ
-t	T t Τ τ Т Ꭲ Ｔ ｔ
+q	q ｑ
+r	r ʀ Ի ᚱ ｒ
+s	S s Ѕ ѕ Ⴝ Ꮪ 𐐠 ｓ
+t	t τ ｔ
 u	U u μ υ Ա Ս ⋃ Ｕ ｕ
-v	V v ν Ѵ ѵ Ꮩ Ⅴ ⅴ Ｖ ｖ
-w	W w ѡ Ꮃ Ｗ ｗ
-x	X x Χ χ Х х Ⅹ ⅹ Ｘ ｘ
-y	Y y ʏ Υ γ у Ү Ｙ ｙ
-z	Z z Ζ Ꮓ Ｚ ｚ
--	- ‐ 𐀠񴐠－
+v	v ν Ѵ ѵ Ꮩ Ⅴ ⅴ Ｖ ｖ
+w	w ѡ ｗ
+x	x Χ χ Х х Ⅹ ⅹ Ｘ ｘ
+y	y ʏ γ у ｙ
+z	z Ꮓ ｚ
+-	- ‐
 .	. ٠ ۔ ܁ ܂ ․ ‧ 。 ． ｡
-/	/ ̸ ⁄ ∕ ╱ ⫻ ⫽ ／ ﾉ
-0	0 O o Ο ο О о Օ 𐐠𱠠Ｏ ｏ
+0	0 O o Ο ο О о Օ Ｏ ｏ
 1	1 I ا １
 2	2 ２
 3	3 ３
 4	4 ４
 5	5 ５
 6	6 ６
-7	7 𐐠𱰠７
-8	8 Ց ８
+7	7
+8	8 ８
 9	9 ９
 
 
@@ -272,23 +271,6 @@ Hover over links before clicking. Most email clients and browsers show the actua
 
 Don't ignore certificate warnings. Attackers can get valid certificates for lookalike domains (as the 2017 apple.com attack proved), but certificate mismatches still catch many phishing attempts.
 
-Citations
-RFC 1035: Domain Names -- Implementation and Specification. P. Mockapetris, November 1987
-RFC 3490: Internationalizing Domain Names in Applications (IDNA). Retrieved March 16, 2026
-RFC 1035: Domain Names -- Implementation and Specification. Section 2.3.4. Retrieved March 16, 2026
-ICANN: Guidelines for the Implementation of Internationalized Domain Names. Version 4.1, November 2022
-ICANN: IDN Annual Report June 2025. Retrieved March 17, 2026
-Porkbun: Internationalized Domain Names. Retrieved March 17, 2026 
-RFC 6531: SMTP Extension for Internationalized Email. A. Yang, S. Steele, N. Freed, February 2012 
-Mozilla: Bug 1563891 -- No support for SMTPUTF8. Retrieved March 17, 2026 
-Let's Encrypt: Introducing Internationalized Domain Name (IDN) Support. October 21, 2016 
-Chromium: Internationalized Domain Names (IDN) in Google Chrome. Retrieved March 16, 2026 
-Mozilla: IDN Display Algorithm. Retrieved March 16, 2026 
-Hang Hu, Steve T.K. Jan, Yang Wang, Gang Wang: Assessing Browser-level Defense against IDN-based Phishing. 30th USENIX Security Symposium, 2021 
-InterNetX: Emoji Domains -- Yay or Nay?. Retrieved March 17, 2026 
-RFC 3492: Punycode: A Bootstring encoding of Unicode for Internationalized Domain Names in Applications (IDNA). A. Costello, March 2003 
-RFC 3492: Punycode: A Bootstring encoding of Unicode for IDNA. Sections 3 and 6. Retrieved March 16, 2026 
-Unicode Technical Report #36: Unicode Security Considerations. Retrieved March 16, 2026 
-Evgeniy Gabrilovich and Alex Gontmakher: The Homograph Attack. Communications of the ACM, 45(2):128, February 2002 
-Xudong Zheng: Phishing with Unicode Domains. April 2017. Retrieved March 16, 2026
-Unicode Technical Standard #39: Unicode Security Mechanisms. Retrieved March 16, 2026
+References:
+https://www.punycoder.com/
+https://www.irongeek.com/homoglyph-attack-generator.php
