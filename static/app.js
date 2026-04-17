@@ -88,6 +88,21 @@ function isBabyDomain(item) {
   return ageMs < thirtyDaysMs;
 }
 
+function renderIpsCell(item) {
+  if (item.resolveChecked === false) {
+    return 'Skipped';
+  }
+  const ips = item.resolvedIps || [];
+  if (!ips.length) {
+    return '-';
+  }
+  const malicious = new Set(item.maliciousIps || []);
+  return ips.map((ip) => {
+    const cls = malicious.has(ip) ? 'ip-malicious' : 'ip-normal';
+    return `<span class="${cls}">${ip}</span>`;
+  }).join(', ');
+}
+
 function sanitizeFilenamePart(value) {
   return (value || 'results').replace(/[^a-z0-9.-]+/gi, '_').replace(/^_+|_+$/g, '');
 }
@@ -184,7 +199,7 @@ function renderTableRows(rows, target) {
   }
 
   target.innerHTML = rows.map((item) => {
-    const ips = item.resolveChecked === false ? 'Skipped' : (item.resolvedIps?.length ? item.resolvedIps.join(', ') : '-');
+    const ips = renderIpsCell(item);
     const code = item.httpChecked === false ? 'Skipped' : (item.httpStatus || '-');
     const decoded = item.decoded || item.domain;
     const registeredClass = isBabyDomain(item) ? 'registered-baby' : '';
@@ -209,7 +224,7 @@ function renderHomoglyphRows(rows, target) {
   }
 
   target.innerHTML = rows.map((item) => {
-    const ips = item.resolveChecked === false ? 'Skipped' : (item.resolvedIps?.length ? item.resolvedIps.join(', ') : '-');
+    const ips = renderIpsCell(item);
     const code = item.httpChecked === false ? 'Skipped' : (item.httpStatus || '-');
     const decoded = item.decoded || item.domain;
     const registeredClass = isBabyDomain(item) ? 'registered-baby' : '';
@@ -277,6 +292,7 @@ form.addEventListener('submit', async (event) => {
   const checkPing = document.getElementById('check-ping').checked;
   const checkHttp = document.getElementById('check-http').checked;
   const checkRegisteredOn = document.getElementById('check-registered-on').checked;
+  const checkIpReputation = document.getElementById('check-ip-reputation').checked;
 
   if (!scanTlds && !scanGlyphs) {
     setStatus('Please select at least one scan type (TLDs or Homoglyphs).');
@@ -318,7 +334,8 @@ form.addEventListener('submit', async (event) => {
         check_resolve: checkResolve,
         check_ping: checkPing,
         check_http: checkHttp,
-        check_registered_on: checkRegisteredOn
+        check_registered_on: checkRegisteredOn,
+        check_ip_reputation: checkIpReputation
       })
     });
 

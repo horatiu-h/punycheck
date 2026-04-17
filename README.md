@@ -10,18 +10,22 @@ You provide a target domain, and the app generates lookalike candidates, checks 
 3. The backend normalizes and validates the input domain.
 4. The backend converts Unicode input to IDNA/Punycode ASCII form.
 5. The scanner generates candidate domains from:
-	- Alternate TLD permutations (using the IANA TLD list with cache/fallback).
+	- Alternate TLD permutations with selectable scope (Main TLDs and/or All TLDs from IANA).
 	- Homoglyph substitutions (Unicode lookalikes).
 6. Each candidate is checked (in parallel) for:
 	- DNS resolution (registered signal).
+	- Registration date lookup (RDAP first, then local WHOIS fallback when available).
 	- TCP reachability on 443/80 (online signal).
 	- HTTP/HTTPS response availability and status code.
-7. Each result is scored:
+7. Optional IP reputation checks can query DNS blocklists for resolved IPv4 addresses.
+8. Recently registered domains (less than 30 days old) are highlighted in the `Registered On` column.
+9. IP addresses flagged by reputation checks are highlighted in the `IP(s)` column.
+10. Each result is scored:
 	- High risk: resolves and appears online or returns HTTP status.
 	- Medium risk: resolves but no clear live service signal.
 	- Low risk: does not resolve.
-8. The UI shows summary counters and detailed result tables for TLD and homoglyph scans.
-9. Results can be exported as CSV or JSON.
+11. The UI shows summary counters and detailed result tables for TLD and homoglyph scans.
+12. Results can be exported as CSV or JSON.
 
 ### Important Notes
 
@@ -37,10 +41,14 @@ This is my test project for testing the idea of punycode check on a given domain
 This repository now includes a local web app that:
 
 - Takes a domain name as input.
-- Enumerates alternate domains across the full current IANA TLD list.
+- Enumerates alternate domains across selectable TLD scope: `Main TLDs`, `All TLDs`, or both.
 - Generates homoglyph (lookalike) domain variants by replacing characters with visually similar Unicode characters.
 - Checks whether generated domains appear registered (DNS resolution).
+- Retrieves `Registered On` dates via RDAP and falls back to local WHOIS parsing when RDAP has no creation date.
 - Checks whether resolved domains appear online (PING & HTTP/HTTPS reachable).
+- Optionally checks resolved IPv4 addresses against DNS blocklists for reputation hits.
+- Highlights "baby domains" (registered less than 30 days ago).
+- Highlights IPs reported as malicious by reputation checks.
 - Highlights medium and high-risk candidates for impersonation risk review.
 - Has the option to export all the results in csv or json format
 - Display the web interface in Dark mode or light mode (top right corner button)
@@ -68,8 +76,10 @@ This repository now includes a local web app that:
 ### Notes
 
 - The app accepts Unicode domains and converts them to IDNA/Punycode internally.
-- TLD coverage is based on IANA list retrieval with a cached fallback set if network retrieval fails.
+- TLD coverage is based on IANA list retrieval with a cached fallback set if network retrieval fails. You can limit scan volume with `Main TLDs` scope.
 - Full TLD scanning can take some time depending on DNS/network conditions.
+- Registration date lookup uses RDAP first, then tries local `whois` command output when available.
+- IP reputation checks are optional and use DNS blocklist lookups; enabling them adds extra DNS requests.
 - A successful HTTP response code is not required to mark a domain as online; reachable error responses (like 403/404) still indicate a live host.
 
 

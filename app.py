@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import json
+import ipaddress
 import re
 import shutil
 import socket
@@ -59,7 +60,14 @@ DEFAULT_TLDS = MAIN_TLDS[:]
 
 _tld_cache = {"items": None, "expires": 0.0}
 _rdap_cache: dict[str, tuple[str | None, float]] = {}
+_ip_rep_cache: dict[str, tuple[dict, float]] = {}
 _cache_lock = threading.Lock()
+
+DNSBL_ZONES = [
+    "zen.spamhaus.org",
+    "bl.spamcop.net",
+    "dnsbl.sorbs.net",
+]
 
 WHOIS_DATE_PATTERNS = [
     re.compile(r"^\s*(?:creation date|created on|created|created date)\s*[:=]\s*(.+)$", re.IGNORECASE),
@@ -195,6 +203,48 @@ def _fetch_registration_date_whois(domain_ascii: str) -> str | None:
     return _extract_whois_registration_date(output)
 
 
+def _is_public_ipv4(ip: str) -> bool:
+    try:
+        parsed = ipaddress.ip_address(ip)
+    except ValueError:
+        return False
+    return isinstance(parsed, ipaddress.IPv4Address) and parsed.is_global
+
+
+def check_ip_reputation(ip: str) -> dict:
+    with _cache_lock:
+        cached = _ip_rep_cache.get(ip)
+        if cached and cached[1] > now():
+            return cached[0]
+
+    result = {
+        "ip": ip,
+        "isMalicious": False,
+        "listedOn": [],
+    }
+
+    if _is_public_ipv4(ip):
+        reversed_ip = ".".join(reversed(ip.split(".")))
+        listed_on = []
+        for zone in DNSBL_ZONES:
+            query = f"{reversed_ip}.{zone}"
+            try:
+                socket.gethostbyname(query)
+                listed_on.append(zone)
+            except socket.gaierror:
+                continue
+            except Exception:
+                continue
+
+        if listed_on:
+            result["isMalicious"] = True
+            result["listedOn"] = listed_on
+
+    with _cache_lock:
+        _ip_rep_cache[ip] = (result, now() + 3600)
+    return result
+
+
 def fetch_registration_date(domain_ascii: str) -> str | None:
     with _cache_lock:
         cached = _rdap_cache.get(domain_ascii)
@@ -257,6 +307,7 @@ def check_domain_status(
     check_ping: bool = True,
     check_http: bool = True,
     check_registered_on: bool = True,
+    check_ip_reputation_enabled: bool = False,
 ) -> dict:
     ping_enabled = check_resolve and check_ping
     http_enabled = check_resolve and check_http
@@ -269,6 +320,9 @@ def check_domain_status(
         "httpChecked": http_enabled,
         "registrationLookupChecked": check_resolve and check_registered_on,
         "registrationDate": None,
+        "ipReputationChecked": check_resolve and check_ip_reputation_enabled,
+        "ipReputation": {},
+        "maliciousIps": [],
         "resolvedIps": [],
         "httpStatus": None,
         "reachableUrl": None,
@@ -294,6 +348,16 @@ def check_domain_status(
         result["resolvedIps"] = sorted(ips)
         if check_registered_on:
             result["registrationDate"] = fetch_registration_date(domain_ascii)
+        if check_ip_reputation_enabled:
+            reputation_map = {}
+            malicious_ips = []
+            for ip in result["resolvedIps"]:
+                rep = check_ip_reputation(ip)
+                reputation_map[ip] = rep
+                if rep.get("isMalicious"):
+                    malicious_ips.append(ip)
+            result["ipReputation"] = reputation_map
+            result["maliciousIps"] = malicious_ips
 
     if result["registered"] and ping_enabled:
         for port in (443, 80):
@@ -357,6 +421,7 @@ def analyze_domain(
     check_ping: bool = True,
     check_http: bool = True,
     check_registered_on: bool = True,
+    check_ip_reputation_enabled: bool = False,
     include_main_tlds: bool = True,
     include_all_tlds: bool = False,
 ) -> dict:
@@ -403,7 +468,15 @@ def analyze_domain(
     statuses = []
     with ThreadPoolExecutor(max_workers=28) as pool:
         futures = {
-            pool.submit(check_domain_status, domain, check_resolve, check_ping, check_http, check_registered_on): domain
+            pool.submit(
+                check_domain_status,
+                domain,
+                check_resolve,
+                check_ping,
+                check_http,
+                check_registered_on,
+                check_ip_reputation_enabled,
+            ): domain
             for domain in combined
         }
         for future in as_completed(futures):
@@ -424,6 +497,9 @@ def analyze_domain(
                 "httpChecked": check_resolve and check_http,
                 "registrationLookupChecked": check_resolve and check_registered_on,
                 "registrationDate": None,
+                "ipReputationChecked": check_resolve and check_ip_reputation_enabled,
+                "ipReputation": {},
+                "maliciousIps": [],
                 "resolvedIps": [],
                 "httpStatus": None,
                 "reachableUrl": None,
@@ -437,6 +513,9 @@ def analyze_domain(
                 "registrationLookupChecked": state.get("registrationLookupChecked"),
                 "registrationDate": state.get("registrationDate"),
                 "resolveChecked": state["resolveChecked"],
+                "ipReputationChecked": state.get("ipReputationChecked"),
+                "ipReputation": state.get("ipReputation", {}),
+                "maliciousIps": state.get("maliciousIps", []),
                 "online": state["online"],
                 "onlineChecked": state["onlineChecked"],
                 "httpChecked": state["httpChecked"],
@@ -458,6 +537,9 @@ def analyze_domain(
                 "httpChecked": check_resolve and check_http,
                 "registrationLookupChecked": check_resolve and check_registered_on,
                 "registrationDate": None,
+                "ipReputationChecked": check_resolve and check_ip_reputation_enabled,
+                "ipReputation": {},
+                "maliciousIps": [],
                 "resolvedIps": [],
                 "httpStatus": None,
                 "reachableUrl": None,
@@ -470,6 +552,9 @@ def analyze_domain(
                 "registrationLookupChecked": state.get("registrationLookupChecked"),
                 "registrationDate": state.get("registrationDate"),
                 "resolveChecked": state["resolveChecked"],
+                "ipReputationChecked": state.get("ipReputationChecked"),
+                "ipReputation": state.get("ipReputation", {}),
+                "maliciousIps": state.get("maliciousIps", []),
                 "online": state["online"],
                 "onlineChecked": state["onlineChecked"],
                 "httpChecked": state["httpChecked"],
@@ -555,6 +640,7 @@ class AppHandler(BaseHTTPRequestHandler):
             check_ping = payload.get("check_ping", True)
             check_http = payload.get("check_http", True)
             check_registered_on = payload.get("check_registered_on", True)
+            check_ip_reputation_enabled = payload.get("check_ip_reputation", False)
             include_main_tlds = payload.get("include_main_tlds", True)
             include_all_tlds = payload.get("include_all_tlds", False)
             result = analyze_domain(
@@ -565,6 +651,7 @@ class AppHandler(BaseHTTPRequestHandler):
                 check_ping=check_ping,
                 check_http=check_http,
                 check_registered_on=check_registered_on,
+                check_ip_reputation_enabled=check_ip_reputation_enabled,
                 include_main_tlds=include_main_tlds,
                 include_all_tlds=include_all_tlds,
             )

@@ -341,6 +341,15 @@ th {
   font-weight: 700;
 }
 
+.ip-normal {
+  color: inherit;
+}
+
+.ip-malicious {
+  color: var(--high);
+  font-weight: 700;
+}
+
 .hidden {
   display: none;
 }
