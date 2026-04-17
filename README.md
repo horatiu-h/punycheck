@@ -57,6 +57,14 @@ This repository now includes a local web app that:
 
 	`http://127.0.0.1:8000`
 
+
+
+<img width="1304" height="567" alt="punycheck" src="https://github.com/user-attachments/assets/c4d8d4c2-a0eb-40a2-958c-289421ef930a" />
+
+
+
+
+
 ### Notes
 
 - The app accepts Unicode domains and converts them to IDNA/Punycode internally.
